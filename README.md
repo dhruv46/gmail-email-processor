@@ -11,3 +11,11 @@ This Node.js script checks individual messages in one Gmail label. It matches a 
 5. Run `npm start -- --apply` to apply the selected action.
 
 Keep `.env` private. If an apply run stops with an error, some messages may already have been processed. You can run the preview again to see which matching messages are still in the source label.
+
+## Open from Finder on macOS
+
+After running `npm ci` and setting up `.env`, double-click `Run Gmail Processor.command` in Finder. Terminal previews the matching messages and shows the configured destination. Type `y` and press Enter to apply, or press Enter to exit after the preview. Applying checks the source label again for current matches.
+
+## Open from File Explorer on Windows
+
+Install Node.js and run `npm ci` in the project folder. To create the configuration file in Command Prompt, run `copy .env.example .env`, then fill in the settings above. Double-click `Run Gmail Processor.bat` to preview the matches and destination. Press `Y` to apply or `N` to exit. Applying checks the source label again for current matches.
