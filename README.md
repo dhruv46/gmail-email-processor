@@ -12,6 +12,12 @@ This Node.js script checks individual messages in one Gmail label. It matches a 
 
 Keep `.env` private. If an apply run stops with an error, some messages may already have been processed. You can run the preview again to see which matching messages are still in the source label.
 
+## Date window and debugging
+
+Set `LOOKBACK_DAYS` in `.env` to a positive whole number, such as `LOOKBACK_DAYS=7`. The default is 30 days. Preview and apply both use this rolling window based on the Gmail IMAP internal date, typically when Gmail received the message. Each run shows the source label, the date window, counts of scanned, matched, and skipped messages, and the date and time beside each matching subject. Console dates and times use the computer's local timezone.
+
+Run `npm start -- --debug` for a read-only preview that also prints each skipped message's UID, internal date, subject, and skip reason. It shows only messages Gmail exposes through IMAP in the selected label. Gmail's web interface can show a whole conversation even when only some of its messages are in that label. The debug output includes email subjects.
+
 ## Open from Finder on macOS
 
 After running `npm ci` and setting up `.env`, double-click `Run Gmail Processor.command` in Finder. Terminal previews the matching messages and shows the configured destination. Type `y` and press Enter to apply, or press Enter to exit after the preview. Applying checks the source label again for current matches.

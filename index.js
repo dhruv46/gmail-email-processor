@@ -2,23 +2,41 @@
 
 require('dotenv').config({ quiet: true });
 const { ImapFlow } = require('imapflow');
+const DAY_MS = 24 * 60 * 60 * 1000;
+const dateTime = new Intl.DateTimeFormat(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZoneName: 'short'
+});
 
 async function main() {
     const args = process.argv.slice(2);
     if (args.includes('--help')) {
-        console.log('npm start previews matches. npm start -- --apply changes Gmail.');
+        console.log('Usage: npm start -- [--apply] [--debug]');
+        console.log('Preview by default. Use --apply to change Gmail and --debug to show skipped messages.');
         return;
     }
-    if (args.length && (args.length !== 1 || args[0] !== '--apply')) {
-        throw new Error('Usage: npm start -- [--apply]');
+    if (args.some(arg => arg !== '--apply' && arg !== '--debug')) {
+        throw new Error('Usage: npm start -- [--apply] [--debug]');
     }
 
     const apply = args.includes('--apply');
+    const debug = args.includes('--debug');
     const user = process.env.GMAIL_EMAIL?.trim();
     const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
     const source = process.env.SOURCE_LABEL?.trim();
     const action = process.env.ACTION?.trim();
     const destination = process.env.DESTINATION_LABEL?.trim();
+    const lookbackDays = Number(process.env.LOOKBACK_DAYS?.trim() || '30');
+    const lookbackMs = lookbackDays * DAY_MS;
+
+    if (!Number.isSafeInteger(lookbackDays) || lookbackDays < 1 || lookbackMs > 8.64e15) {
+        throw new Error('Set LOOKBACK_DAYS to a positive whole number within the supported date range.');
+    }
 
     if (!user || !pass || !source) {
         throw new Error('Set GMAIL_EMAIL, GMAIL_APP_PASSWORD and SOURCE_LABEL in .env.');
@@ -70,14 +88,47 @@ async function main() {
 
         const lock = await client.getMailboxLock(sourceBox.path, { readOnly: !apply });
         try {
+            const now = Date.now();
+            const cutoff = now - lookbackMs;
+            const visible = client.mailbox.exists;
+            const skipped = new Map();
             const matches = [];
-            if (client.mailbox.exists > 0) {
-                for await (const { uid, envelope } of client.fetch('1:*', { envelope: true })) {
-                    if (envelope?.subject?.includes('|')) {
+            let scanned = 0;
+            console.log(`Source ${JSON.stringify(sourceBox.path)} has ${visible} IMAP-visible message(s).`);
+            console.log(`Date window (Gmail internal date) ${dateTime.format(cutoff)} to ${dateTime.format(now)}.`);
+
+            if (visible > 0) {
+                const query = { envelope: true, internalDate: true };
+                for await (const { uid, envelope, internalDate } of client.fetch('1:*', query)) {
+                    scanned++;
+                    const timestamp = internalDate ? new Date(internalDate).getTime() : NaN;
+                    const subject = envelope?.subject;
+                    let reason;
+                    if (!Number.isFinite(timestamp)) {
+                        reason = 'missing or invalid internal date';
+                    } else if (timestamp < cutoff || timestamp > now) {
+                        reason = `outside the last ${lookbackDays} day(s)`;
+                    } else if (!subject) {
+                        reason = 'missing subject';
+                    } else if (!subject.includes('|')) {
+                        reason = 'subject has no literal |';
+                    }
+
+                    if (reason) {
+                        skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
+                        if (debug) {
+                            const date = Number.isFinite(timestamp) ? dateTime.format(timestamp) : 'unknown date';
+                            console.log(`Skipped UID ${uid}  ${date}  ${reason}  ${JSON.stringify(subject ?? '')}`);
+                        }
+                    } else {
                         matches.push(uid);
-                        console.log(`UID ${uid}  ${JSON.stringify(envelope.subject)}`);
+                        console.log(`UID ${uid}  ${dateTime.format(timestamp)}  ${JSON.stringify(subject)}`);
                     }
                 }
+            }
+            console.log(`Scanned ${scanned} message(s), matched ${matches.length}, skipped ${scanned - matches.length}.`);
+            for (const [reason, count] of skipped) {
+                console.log(`  ${count}  ${reason}`);
             }
 
             if (!apply || !matches.length) {
