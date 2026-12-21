@@ -1,6 +1,6 @@
 # Gmail email processor
 
-This Node.js script checks individual messages in one Gmail label. It matches a literal `|` anywhere in the subject. `ACTION=move` adds the destination label and removes the source label, keeping any other labels. `ACTION=trash` sends matching messages to Gmail Trash.
+This Node.js script checks individual messages in one Gmail label. It matches `|`, `｜`, `¦`, `∣`, or `│` anywhere in the subject. `ACTION=move` adds the destination label and removes the source label, keeping any other labels. `ACTION=trash` sends matching messages to Gmail Trash.
 
 ## Setup and run
 
@@ -14,11 +14,11 @@ Keep `.env` private. If an apply run stops with an error, some messages may alre
 
 ## Date window and debugging
 
-Set `LOOKBACK_DAYS` in `.env` to a positive whole number, such as `LOOKBACK_DAYS=7`. The default is 30 days. Preview and apply both use this rolling window based on the Gmail IMAP internal date, typically when Gmail received the message. Each run shows the source label, the date window, counts of scanned, matched, and skipped messages, and the date and time beside each matching subject. Console dates and times use the computer's local timezone.
+Set `LOOKBACK_DAYS` in `.env` to a positive whole number, such as `LOOKBACK_DAYS=7`. The default is 30 days, including today and the previous 29 local calendar dates. Preview and apply compare the Gmail IMAP internal date against that range in the computer's timezone. Each run shows the date window, scan counts, and local date and time beside each matching subject.
 
 Run `npm start -- --debug` for a read-only preview that also prints each skipped message's UID, internal date, subject, and skip reason. It shows only messages Gmail exposes through IMAP in the selected label. Gmail's web interface can show a whole conversation even when only some of its messages are in that label. The debug output includes email subjects.
 
-Gmail filters by date before the app fetches message details. IMAP searches by calendar date, so the app includes a small buffer around the cutoff and checks the exact timestamp before acting. Debug output covers the messages returned by that date search.
+Gmail filters by date before the app fetches message details. The search includes a one-day buffer at the start to account for timezone differences. The app checks each candidate against the local calendar date range before acting. Debug output covers the messages returned by that date search.
 
 ## Open from Finder on macOS
 

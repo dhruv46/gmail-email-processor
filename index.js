@@ -3,6 +3,8 @@
 require('dotenv').config({ quiet: true });
 const { ImapFlow } = require('imapflow');
 const DAY_MS = 24 * 60 * 60 * 1000;
+// ASCII pipe, fullwidth pipe, broken bar, mathematical divides, and box-drawing vertical.
+const PIPE_SEPARATOR = /[|\uFF5C\u00A6\u2223\u2502]/u;
 const EARLIEST_SEARCH_DATE = Date.parse('0001-01-01T00:00:00Z');
 const dateTime = new Intl.DateTimeFormat(undefined, {
     year: 'numeric',
@@ -13,6 +15,7 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
     second: '2-digit',
     timeZoneName: 'short'
 });
+const calendarDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 async function main() {
     const args = process.argv.slice(2);
@@ -89,18 +92,23 @@ async function main() {
 
         const lock = await client.getMailboxLock(sourceBox.path, { readOnly: !apply });
         try {
-            const now = Date.now();
-            const cutoff = now - lookbackMs;
+            const today = new Date(Date.now());
+            today.setHours(0, 0, 0, 0);
+            const firstDay = new Date(today);
+            firstDay.setDate(firstDay.getDate() - (lookbackDays - 1));
+            const tomorrow = new Date(today);
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            const cutoff = firstDay.getTime();
             const visible = client.mailbox.exists;
             const skipped = new Map();
             const matches = [];
             let scanned = 0;
             console.log(`Source ${JSON.stringify(sourceBox.path)} has ${visible} IMAP-visible message(s).`);
-            console.log(`Date window (Gmail internal date) ${dateTime.format(cutoff)} to ${dateTime.format(now)}.`);
+            console.log(`Date window (local dates from Gmail internal date) ${calendarDate.format(firstDay)} through ${calendarDate.format(today)}, inclusive.`);
 
             if (visible > 0) {
                 // IMAP SINCE compares calendar dates. Include a day for timezone offsets,
-                // then apply the exact rolling cutoff to each candidate's internal date.
+                // then check each candidate against the local calendar boundaries.
                 const since = new Date(Math.max(cutoff - DAY_MS, EARLIEST_SEARCH_DATE));
                 const uids = await client.search({ since }, { uid: true });
                 if (!Array.isArray(uids)) {
@@ -116,12 +124,12 @@ async function main() {
                     let reason;
                     if (!Number.isFinite(timestamp)) {
                         reason = 'missing or invalid internal date';
-                    } else if (timestamp < cutoff || timestamp > now) {
+                    } else if (timestamp < cutoff || timestamp >= tomorrow.getTime()) {
                         reason = `outside the last ${lookbackDays} day(s)`;
                     } else if (!subject) {
                         reason = 'missing subject';
-                    } else if (!subject.includes('|')) {
-                        reason = 'subject has no literal |';
+                    } else if (!PIPE_SEPARATOR.test(subject)) {
+                        reason = 'subject has no supported pipe separator';
                     }
 
                     if (reason) {
