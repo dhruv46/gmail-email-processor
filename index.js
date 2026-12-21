@@ -19,8 +19,10 @@ const calendarDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
 async function main() {
     const args = process.argv.slice(2);
+    const inspectArg = args.findIndex(arg => arg === '--inspect');
+    const inspect = inspectArg === -1 ? undefined : args.splice(inspectArg, 2)[1]?.trim();
     if (args.includes('--help')) {
-        console.log('Usage: npm start -- [--apply] [--debug]');
+        console.log('Usage: npm start -- [--apply] [--debug] or npm start -- --inspect SUBJECT_FRAGMENT');
         console.log('Preview by default. Use --apply to change Gmail and --debug to show skipped messages.');
         return;
     }
@@ -29,6 +31,9 @@ async function main() {
     }
 
     const apply = args.includes('--apply');
+    if (inspectArg !== -1 && (!inspect || inspect.startsWith('--') || apply)) {
+        throw new Error('Use --inspect SUBJECT_FRAGMENT for a read-only lookup.');
+    }
     const debug = args.includes('--debug');
     const user = process.env.GMAIL_EMAIL?.trim();
     const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
@@ -121,6 +126,24 @@ async function main() {
                 }
                 console.log(`Gmail returned ${uids.length} candidate message(s) for the date search.`);
                 const query = { envelope: true, internalDate: true };
+                if (inspect) {
+                    const found = await client.search({ subject: inspect }, { uid: true });
+                    if (!Array.isArray(found)) {
+                        throw new Error('Gmail could not search the source label by subject.');
+                    }
+                    console.log(`Subject lookup returned ${found.length} message(s) in ${JSON.stringify(sourceBox.path)}.`);
+                    const dateCandidates = new Set(uids);
+                    if (found.length) {
+                        for await (const { uid, internalDate, envelope } of client.fetch(found, query, { uid: true })) {
+                            const timestamp = internalDate ? new Date(internalDate).getTime() : NaN;
+                            const date = Number.isFinite(timestamp) ? dateTime.format(timestamp) : 'unknown date';
+                            const inWindow = timestamp >= cutoff && timestamp < todayEnd;
+                            const hasPipe = PIPE_SEPARATOR.test(envelope?.subject ?? '');
+                            console.log(`UID ${uid}  Gmail date: ${date}  Date search: ${dateCandidates.has(uid) ? 'included' : 'excluded'}  Local window: ${inWindow ? 'inside' : 'outside'}  Pipe match: ${hasPipe ? 'yes' : 'no'}  ${JSON.stringify(envelope?.subject ?? '')}`);
+                        }
+                    }
+                    return;
+                }
                 const candidates = uids.length ? client.fetch(uids, query, { uid: true }) : [];
                 for await (const { uid, envelope, internalDate } of candidates) {
                     scanned++;
