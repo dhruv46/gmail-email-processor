@@ -18,6 +18,8 @@ Set `LOOKBACK_DAYS` in `.env` to a positive whole number, such as `LOOKBACK_DAYS
 
 Run `npm start -- --debug` for a read-only preview that also prints each skipped message's UID, internal date, subject, and skip reason. It shows only messages Gmail exposes through IMAP in the selected label. Gmail's web interface can show a whole conversation even when only some of its messages are in that label. The debug output includes email subjects.
 
+Gmail filters by date before the app fetches message details. IMAP searches by calendar date, so the app includes a small buffer around the cutoff and checks the exact timestamp before acting. Debug output covers the messages returned by that date search.
+
 ## Open from Finder on macOS
 
 After running `npm ci` and setting up `.env`, double-click `Run Gmail Processor.command` in Finder. Terminal previews the matching messages and shows the configured destination. Type `y` and press Enter to apply, or press Enter to exit after the preview. Applying checks the source label again for current matches.

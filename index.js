@@ -3,6 +3,7 @@
 require('dotenv').config({ quiet: true });
 const { ImapFlow } = require('imapflow');
 const DAY_MS = 24 * 60 * 60 * 1000;
+const EARLIEST_SEARCH_DATE = Date.parse('0001-01-01T00:00:00Z');
 const dateTime = new Intl.DateTimeFormat(undefined, {
     year: 'numeric',
     month: 'short',
@@ -98,8 +99,17 @@ async function main() {
             console.log(`Date window (Gmail internal date) ${dateTime.format(cutoff)} to ${dateTime.format(now)}.`);
 
             if (visible > 0) {
+                // IMAP SINCE compares calendar dates. Include a day for timezone offsets,
+                // then apply the exact rolling cutoff to each candidate's internal date.
+                const since = new Date(Math.max(cutoff - DAY_MS, EARLIEST_SEARCH_DATE));
+                const uids = await client.search({ since }, { uid: true });
+                if (!Array.isArray(uids)) {
+                    throw new Error('Gmail could not search the source label by date.');
+                }
+                console.log(`Gmail returned ${uids.length} candidate message(s) for the date search.`);
                 const query = { envelope: true, internalDate: true };
-                for await (const { uid, envelope, internalDate } of client.fetch('1:*', query)) {
+                const candidates = uids.length ? client.fetch(uids, query, { uid: true }) : [];
+                for await (const { uid, envelope, internalDate } of candidates) {
                     scanned++;
                     const timestamp = internalDate ? new Date(internalDate).getTime() : NaN;
                     const subject = envelope?.subject;
