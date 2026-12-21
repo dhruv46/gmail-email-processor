@@ -99,11 +99,16 @@ async function main() {
             const tomorrow = new Date(today);
             tomorrow.setDate(tomorrow.getDate() + 1);
             const cutoff = firstDay.getTime();
+            const todayStart = today.getTime();
+            const todayEnd = tomorrow.getTime();
             const visible = client.mailbox.exists;
             const skipped = new Map();
             const matches = [];
             let scanned = 0;
+            let scannedToday = 0;
+            let matchedToday = 0;
             console.log(`Source ${JSON.stringify(sourceBox.path)} has ${visible} IMAP-visible message(s).`);
+            console.log(`System timezone: ${dateTime.resolvedOptions().timeZone}.`);
             console.log(`Date window (local dates from Gmail internal date) ${calendarDate.format(firstDay)} through ${calendarDate.format(today)}, inclusive.`);
 
             if (visible > 0) {
@@ -121,10 +126,12 @@ async function main() {
                     scanned++;
                     const timestamp = internalDate ? new Date(internalDate).getTime() : NaN;
                     const subject = envelope?.subject;
+                    const receivedToday = timestamp >= todayStart && timestamp < todayEnd;
+                    if (receivedToday) scannedToday++;
                     let reason;
                     if (!Number.isFinite(timestamp)) {
                         reason = 'missing or invalid internal date';
-                    } else if (timestamp < cutoff || timestamp >= tomorrow.getTime()) {
+                    } else if (timestamp < cutoff || timestamp >= todayEnd) {
                         reason = `outside the last ${lookbackDays} day(s)`;
                     } else if (!subject) {
                         reason = 'missing subject';
@@ -136,15 +143,22 @@ async function main() {
                         skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
                         if (debug) {
                             const date = Number.isFinite(timestamp) ? dateTime.format(timestamp) : 'unknown date';
-                            console.log(`Skipped UID ${uid}  ${date}  ${reason}  ${JSON.stringify(subject ?? '')}`);
+                            const sent = envelope?.date ? new Date(envelope.date).getTime() : NaN;
+                            const sentDate = Number.isFinite(sent) ? dateTime.format(sent) : 'unknown date';
+                            console.log(`Skipped UID ${uid}  Gmail date: ${date}  Header date: ${sentDate}  ${reason}  ${JSON.stringify(subject ?? '')}`);
                         }
                     } else {
                         matches.push(uid);
+                        if (receivedToday) matchedToday++;
                         console.log(`UID ${uid}  ${dateTime.format(timestamp)}  ${JSON.stringify(subject)}`);
                     }
                 }
+                if (scanned < uids.length) {
+                    console.log(`Gmail returned details for ${scanned} of ${uids.length} candidate message(s).`);
+                }
             }
             console.log(`Scanned ${scanned} message(s), matched ${matches.length}, skipped ${scanned - matches.length}.`);
+            console.log(`Today by Gmail internal date: scanned ${scannedToday}, matched ${matchedToday}, skipped ${scannedToday - matchedToday}.`);
             for (const [reason, count] of skipped) {
                 console.log(`  ${count}  ${reason}`);
             }
