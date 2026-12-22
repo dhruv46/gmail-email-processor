@@ -26,4 +26,4 @@ After running `npm ci` and setting up `.env`, double-click `Run Gmail Processor.
 
 ## Open from File Explorer on Windows
 
-Install Node.js and run `npm ci` in the project folder. To create the configuration file in Command Prompt, run `copy .env.example .env`, then fill in the settings above. Double-click `Run Gmail Processor.bat` to preview the matches and destination. Press `Y` to apply or `N` to exit. Applying checks the source label again for current matches.
+Install Node.js and run `npm ci` in the project folder. To create the configuration file in Command Prompt, run `copy .env.example .env`, then fill in the settings above. Double-click `Run Gmail Processor.bat` to apply the configured action immediately without a preview or confirmation. The console closes automatically when the run ends, including on error. To preview matches first, run `npm start` in Command Prompt.
