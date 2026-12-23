@@ -22,7 +22,7 @@ Gmail filters by date before the app fetches message details. The search include
 
 ## Open from Finder on macOS
 
-After running `npm ci` and setting up `.env`, double-click `Run Gmail Processor.command` in Finder. Terminal previews the matching messages and shows the configured destination. Type `y` and press Enter to apply, or press Enter to exit after the preview. Applying checks the source label again for current matches.
+After running `npm ci` and setting up `.env`, double-click `Run Gmail Processor.command` in Finder to apply the configured action immediately without a preview or confirmation. To preview matches first, run `npm start` in Terminal.
 
 ## Open from File Explorer on Windows
 

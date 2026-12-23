@@ -15,7 +15,4 @@ if ! command -v node >/dev/null; then
     exit 1
 fi
 
-node index.js || exit $?
-if read -r 'answer?Apply the configured action? [y/N] ' && [[ "$answer" == [yY] ]]; then
-    node index.js --apply
-fi
+exec node index.js --apply
